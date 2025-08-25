@@ -1,0 +1,4 @@
+kernel/trap.c usertrap
+SYS_exec
+machine mode
+

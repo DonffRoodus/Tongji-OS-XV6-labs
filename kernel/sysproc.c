@@ -91,3 +91,16 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+int
+sys_trace(void)
+{
+  int mask;
+
+  // argint retrieves an integer argument from the user stack.
+  argint(0, &mask);
+  
+  // myproc() returns a pointer to the current process's struct proc.
+  myproc()->tracemask = mask;
+  return 0;
+}
