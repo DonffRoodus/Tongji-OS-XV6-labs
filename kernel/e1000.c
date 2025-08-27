@@ -94,27 +94,89 @@ e1000_init(uint32 *xregs)
 int
 e1000_transmit(char *buf, int len)
 {
-  //
-  // Your code here.
-  //
-  // buf contains an ethernet frame; program it into
-  // the TX descriptor ring so that the e1000 sends it. Stash
-  // a pointer so that it can be freed after send completes.
-  //
+  acquire(&e1000_lock);
 
-  
+  if(len > DATA_MAX){
+    release(&e1000_lock);
+    return -1;
+  }
+
+  // index of next descriptor to fill
+  uint32 tdt = regs[E1000_TDT];
+  struct tx_desc *desc = &tx_ring[tdt];
+
+  // If hardware hasn't finished with this descriptor, ring is full.
+  if((desc->status & E1000_TXD_STAT_DD) == 0){
+    release(&e1000_lock);
+    return -1;
+  }
+
+  // Free previous buffer, if any.
+  if(tx_bufs[tdt]){
+    kfree(tx_bufs[tdt]);
+    tx_bufs[tdt] = 0;
+  }
+
+  // Program descriptor.
+  desc->addr = (uint64)buf;
+  desc->length = len;
+  desc->cso = 0;
+  desc->cmd = E1000_TXD_CMD_EOP | E1000_TXD_CMD_RS; // single descriptor packet
+  desc->status = 0; // give to hardware
+  desc->css = 0;
+  desc->special = 0;
+  tx_bufs[tdt] = buf; // remember to free when descriptor done next time we reuse
+
+  // Advance tail pointer.
+  regs[E1000_TDT] = (tdt + 1) % TX_RING_SIZE;
+
+  release(&e1000_lock);
   return 0;
 }
 
 static void
 e1000_recv(void)
 {
-  //
-  // Your code here.
-  //
-  // Check for packets that have arrived from the e1000
-  // Create and deliver a buf for each packet (using net_rx()).
-  //
+  for(;;){
+    acquire(&e1000_lock);
+    uint32 next = (regs[E1000_RDT] + 1) % RX_RING_SIZE;
+    struct rx_desc *desc = &rx_ring[next];
+    if((desc->status & E1000_RXD_STAT_DD) == 0){
+      // no more received packets
+      release(&e1000_lock);
+      break;
+    }
+    if((desc->status & E1000_RXD_STAT_EOP) == 0){
+      // we don't expect multi-descriptor packets in this lab
+      // drop it
+      desc->status = 0;
+      release(&e1000_lock);
+      continue;
+    }
+
+    char *buf = rx_bufs[next];
+    int len = desc->length; // already stripped of CRC due to SECRC
+
+    // allocate replacement buffer before handing packet upward.
+    char *newbuf = kalloc();
+    if(newbuf == 0){
+      // Out of memory: can't safely hand off the current buffer since
+      // hardware would have nowhere to DMA the next packet. Leave the
+      // descriptor (and buffer) untouched; try again later.
+      release(&e1000_lock);
+      break;
+    }
+    rx_bufs[next] = newbuf;
+    desc->addr = (uint64)newbuf;
+    desc->status = 0; // give back to hardware
+    // update tail so hardware can use this descriptor again
+    regs[E1000_RDT] = next;
+  release(&e1000_lock);
+
+    // hand packet up (outside lock since net_rx may transmit)
+  // (debug prints removed for cleanliness)
+    net_rx(buf, len);
+  }
 
 }
 

@@ -34,6 +34,10 @@ main()
 #ifdef LAB_NET
     pci_init();
 #endif    
+#ifdef LAB_NET
+  // initialize networking data structures (locks, packet pools)
+  netinit();
+#endif    
     userinit();      // first user process
 #ifdef KCSAN
     kcsaninit();
