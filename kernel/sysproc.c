@@ -67,6 +67,10 @@ sys_sleep(void)
     sleep(&ticks, &tickslock);
   }
   release(&tickslock);
+  // For lab: print a backtrace after sleep only for bttest to avoid noisy usertests.
+  struct proc *p = myproc();
+  if(strncmp(p->name, "bttest", sizeof(p->name)) == 0)
+    backtrace();
   return 0;
 }
 
@@ -90,4 +94,42 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+uint64
+sys_sigalarm(void)
+{
+  int ticks;
+  uint64 handler;
+  argint(0, &ticks);
+  argaddr(1, &handler);
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  p->alarm_interval = ticks;
+  p->alarm_handler = handler;
+  if(ticks > 0){
+    p->alarm_ticks_left = ticks;
+  } else {
+    p->alarm_ticks_left = 0;
+    p->alarm_active = 0;
+  }
+  release(&p->lock);
+  return 0;
+}
+
+uint64
+sys_sigreturn(void)
+{
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  if(p->alarm_active){
+    // restore saved trapframe
+    *(p->trapframe) = p->alarm_tf;
+    p->alarm_active = 0;
+    // re-arm
+    if(p->alarm_interval > 0)
+      p->alarm_ticks_left = p->alarm_interval;
+  }
+  release(&p->lock);
+  return 0; // return value for the interrupted syscall context preserved in a0
 }

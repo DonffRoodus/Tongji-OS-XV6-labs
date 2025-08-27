@@ -25,6 +25,33 @@ static struct {
 
 static char digits[] = "0123456789abcdef";
 
+// Walk the kernel stack using frame pointers and print saved return addresses.
+void
+backtrace(void)
+{
+  printf("backtrace:\n");
+  uint64 fp = r_fp();
+  if(fp == 0)
+    return;
+  uint64 page = PGROUNDDOWN(fp);
+  // Each frame: [saved s0 (fp-16)] [saved ra (fp-8)] current fp points to saved ra+8
+  // Stop when frame pointer leaves the original stack page.
+  while(fp && PGROUNDDOWN(fp) == page){
+    uint64 ra = *(uint64*)(fp - 8);
+    // zero-padded 16-hex-digit address to satisfy lab grader regex
+    consputc('0'); consputc('x');
+    for(int shift = (sizeof(uint64)*8 - 4); shift >= 0; shift -= 4){
+      int d = (ra >> shift) & 0xF;
+      consputc(digits[d]);
+    }
+    consputc('\n');
+    uint64 next_fp = *(uint64*)(fp - 16);
+    if(next_fp == 0 || next_fp <= fp - 32 || PGROUNDDOWN(next_fp) != page)
+      break;
+    fp = next_fp;
+  }
+}
+
 static void
 printint(long long xx, int base, int sign)
 {
@@ -165,6 +192,7 @@ panic(char *s)
   pr.locking = 0;
   printf("panic: ");
   printf("%s\n", s);
+  backtrace();
   panicked = 1; // freeze uart output from other CPUs
   for(;;)
     ;

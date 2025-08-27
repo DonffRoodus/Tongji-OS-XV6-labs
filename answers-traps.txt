@@ -1,0 +1,18 @@
+RISC-V assembly questions (Chapter 4 xv6 traps lab)
+
+1. Which registers contain arguments? a0–a7 (x10–x17). In main's call to printf the 13 is put in a2 (instruction li a2,13 at 0x24). a0 holds the format string pointer, a1 holds f(8)+1 (which the compiler folded to literal 12), a2 holds 13.
+
+2. Where are calls to f and g? They are inlined; there is no jal to f or g in main. The compiler computed f(8)+1 -> (g(8))+1 -> (8+3)+1 = 12 and loaded it directly (li a1,12).
+
+3. Address of printf? The jal at 0x30 targets 0x6bc; thus printf's entry address is 0x6bc (in this build of user/call.asm).
+
+4. ra after the jal to printf? ra holds the return address, the address of the instruction after the jal, which is 0x34.
+
+5. Output of:
+   unsigned int i = 0x00646c72; // bytes: 72 6c 64 00 = 'r' 'l' 'd' '\0'
+   printf("H%x Wo%s", 57616, (char*)&i);
+   57616 = 0xE110, so %x prints e110 (no 0x prefix). The bytes at &i form "rld\0". Thus output:
+   He110 World
+   (No newline unless format adds it.) If the machine were big-endian, memory would store 00 64 6c 72 for the same integer constant, yielding "\0dlr". To get "rld" on big-endian you'd set i to 0x726c6400. The 57616 argument is unaffected by endianness (it is passed in a register), so no change needed.
+
+6. printf("x=%d y=%d", 3); After 'y=' an unspecified (garbage) integer prints. There's only one %d argument supplied, so the second %d consumes whatever residual value sits in the next argument register/stack slot (undefined behavior).

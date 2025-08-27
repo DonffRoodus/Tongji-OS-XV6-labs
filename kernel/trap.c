@@ -76,9 +76,21 @@ usertrap(void)
   if(killed(p))
     exit(-1);
 
-  // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
+  // timer interrupt handling for alarms
+  if(which_dev == 2){
+    if(p->alarm_interval > 0 && p->alarm_ticks_left > 0 && !p->alarm_active){
+      p->alarm_ticks_left--;
+      if(p->alarm_ticks_left == 0){
+        // save current trapframe
+        p->alarm_tf = *(p->trapframe);
+        // set up to run handler at next userret
+        p->trapframe->epc = p->alarm_handler;
+        p->alarm_active = 1;
+        // don't re-arm yet; done in sigreturn
+      }
+    }
     yield();
+  }
 
   usertrapret();
 }

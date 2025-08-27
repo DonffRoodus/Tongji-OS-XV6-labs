@@ -338,6 +338,15 @@ r_ra()
   return x;
 }
 
+// current frame pointer (s0). Used for walking kernel stack frames.
+static inline uint64
+r_fp()
+{
+  uint64 x;
+  asm volatile("mv %0, s0" : "=r" (x) );
+  return x;
+}
+
 // flush the TLB.
 static inline void
 sfence_vma()
