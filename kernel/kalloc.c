@@ -23,11 +23,82 @@ struct {
   struct run *freelist;
 } kmem;
 
+#ifdef LAB_PGTBL
+// Simple superpage allocator: carve a few 2MB-aligned regions from the top of memory.
+// We'll maintain a free list of 2MB chunks.
+struct superrun { struct superrun *next; };
+static struct {
+  struct spinlock lock;
+  struct superrun *freelist;
+} supermem;
+#define NSUPER 8
+static void superinit(void)
+{
+  initlock(&supermem.lock, "supermem");
+  // choose a region near PHYSTOP - (NSUPER * 2MB)
+  uint64 total = (uint64)PHYSTOP - (uint64)end;
+  uint64 need = (uint64)NSUPER * SUPERPGSIZE;
+  if(total < need)
+    return; // not enough, ignore
+  uint64 base = PGROUNDUP((uint64)end + (total - need));
+  // align base to 2MB
+  base = (base + SUPERPGSIZE - 1) & ~(SUPERPGSIZE - 1);
+  // Remove these pages from kmem freelist so they are not handed out as normal pages.
+  acquire(&kmem.lock);
+  struct run **pp = &kmem.freelist;
+  while(*pp){
+    uint64 addr = (uint64)*pp;
+    if(addr >= base && addr < base + need){
+      struct run *victim = *pp;
+      *pp = victim->next; // unlink
+      continue;
+    }
+    pp = &((*pp)->next);
+  }
+  release(&kmem.lock);
+  for(int i=0;i<NSUPER;i++){
+    struct superrun *r = (struct superrun*)(base + i*SUPERPGSIZE);
+    // chain into freelist
+    r->next = supermem.freelist;
+    supermem.freelist = r;
+  }
+}
+
+void *
+superalloc(void)
+{
+  acquire(&supermem.lock);
+  struct superrun *r = supermem.freelist;
+  if(r)
+    supermem.freelist = r->next;
+  release(&supermem.lock);
+  if(r)
+    memset((char*)r, 5, SUPERPGSIZE);
+  return (void*)r;
+}
+
+void
+superfree(void *pa)
+{
+  if(((uint64)pa % SUPERPGSIZE) != 0)
+    panic("superfree alignment");
+  memset(pa, 1, SUPERPGSIZE);
+  struct superrun *r = (struct superrun*)pa;
+  acquire(&supermem.lock);
+  r->next = supermem.freelist;
+  supermem.freelist = r;
+  release(&supermem.lock);
+}
+#endif
+
 void
 kinit()
 {
   initlock(&kmem.lock, "kmem");
   freerange(end, (void*)PHYSTOP);
+#ifdef LAB_PGTBL
+  superinit();
+#endif
 }
 
 void

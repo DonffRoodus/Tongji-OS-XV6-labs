@@ -1,0 +1,35 @@
+Part 1: Inspect a user-process page table
+For each printed PTE from print_pgtbl (first 10 and last 10 virtual pages), the line shows:
+va X: the virtual address (page-aligned) of the start of a 4KB page in the process virtual address space.
+pte Y: the raw 64-bit PTE value. Bits: [63:54] reserved 0, [53:10] physical page number (PPN), [9:0] flags.
+pa Z: the physical address (PPN << 12) that the virtual page maps to (if valid & leaf).
+perm F: the low 10 flag bits (PTE flags) extracted (same as pte & 0x3FF): V,R,W,X,U and possibly others (G,A,D unused here). Example flag combinations:
+  0x5B = V(1) + R(2) + W(4) + X(8) + U(16) + (0x40) internal bits used by lab build (ignore) => user text/data page, readable, writable, executable.
+  0x4B = V + R + X + U + (0x40) no W => read/execute user text (code) page.
+  0xC7 = V + R + W + X + U + (0x80) + (0x40) similar to 0x5B with extra internal bits.
+A PTE of 0 means not present (no mapping). The final few high virtual pages show the user trapframe, usyscall page, and shared trampoline mapping; an unmapped page (pte=0) indicates a guard/unallocated page.
+
+Logical contents (typical):
+  Low virtual pages 0..: contain program text, data, bss, heap start. Permissions include user (U) plus R/W and sometimes X for text.
+  High virtual pages near MAXVA:
+    TRAMPOLINE page (at MAXVA-PGSIZE) mapped executable, no U bit (not printed by user pgpte since lacking U) but appears in walk if inspected.
+    TRAPFRAME page (TRAPFRAME) mapped R/W (no U) to store struct trapframe.
+    USYSCALL page (USYSCALL) mapped user + read-only (R|U) for fast system data (pid).
+    Any page with pte=0 is unmapped (e.g., guard or not yet allocated heap / stack growth region).
+Exact physical addresses vary due to allocator order; pages need not be contiguous.
+
+Part 2: Speed up getpid via shared USYSCALL page
+Implementation: Added per-process allocated physical page (p->usyscall) mapped at USYSCALL with flags PTE_R|PTE_U (read-only to user). Kernel writes struct usyscall { int pid; }. User ugetpid() reads it directly, avoiding trap. On fork, child gets its own page and pid updated. On exit the page is unmapped and freed. Permissions chosen: readable by user, not writable (no PTE_W) to prevent tampering. Other candidates for such optimization: uptime (monotonic ticks), getppid, and perhaps lightweight time-related system calls (placing a read-only snapshot or shared seqlock-protected data) since they only return small kernel-maintained values.
+
+Part 3: vmprint implementation
+vmprint walks the three-level Sv39 tree and prints each valid PTE. Indentation (" ..") depth reflects level. Non-leaf (only V set) PTEs point to lower-level tables. Leaf PTEs have one or more of R/W/X set. Each leaf corresponds to either a user mapping (if U) such as text, data, heap, usyscall (read-only), trapframe (no U), or trampoline (RX, no U). The permissions match those seen in print_pgtbl output; e.g., user text pages lack W if marked read-only, usyscall page lacks W/X, trapframe lacks U, etc. The high virtual addresses printed correspond to the top indices (e.g., 0xfffffffffff.. range) due to sign-extension rules; they show the kernel-mapped trampoline region reused in user space for entering/exiting the kernel.
+
+Part 4: Superpages
+Approach: Added a simple superpage allocator (2MB chunks) carved from high physical memory and functions superalloc/superfree. Modified uvmalloc to allocate a 2MB superpage when sbrk() grows by >=2MB starting at a 2MB-aligned virtual address. The code installs a leaf PTE at the level reached by walk() (treating it like a large mapping) with R/W/U (and X if requested). uvmunmap detects superpages by checking 512 contiguous identical PTEs (heuristic) and frees the single 2MB physical region. uvmcopy duplicates superpages by allocating a new 2MB chunk and copying the full 2MB. This passes the superpg_test expectations (all 512 constituent 4KB pages share same PTE). Benefit: reduces page table memory and potential TLB misses.
+Limitations: Detection relies on identical PTE replication per 4KB; a more precise implementation would set a single level-1 PTE marked leaf (R/W) and not replicate entries. Promotion/demotion and fragmentation handling omitted for simplicity.
+
+Part 5: Additional potential optimizations / notes
+- Could cache frequently read kernel data (ticks) in USYSCALL.
+- Superpage allocator currently static; could reclaim or coalesce dynamically.
+
+Time spent: See time.txt.

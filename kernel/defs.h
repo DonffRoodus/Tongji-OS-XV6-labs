@@ -67,6 +67,11 @@ void            ramdiskrw(struct buf*);
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
+#ifdef LAB_PGTBL
+void*           superalloc(void);   // allocate 2MB superpage region (aligned)
+void            superfree(void *);  // free 2MB region
+int             map_superpage(pagetable_t pagetable, uint64 va, uint64 pa, int perm); // map a 2MB leaf at level-1
+#endif
 
 // log.c
 void            initlog(int, struct superblock*);

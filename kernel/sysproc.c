@@ -93,9 +93,7 @@ sys_pgpte(void)
 int
 sys_kpgtbl(void)
 {
-  struct proc *p;  
-
-  p = myproc();
+  struct proc *p = myproc();
   vmprint(p->pagetable);
   return 0;
 }
