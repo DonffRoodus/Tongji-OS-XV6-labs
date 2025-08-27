@@ -6,6 +6,34 @@
 #include "defs.h"
 #include "fs.h"
 
+// Handle a COW fault on a single page containing virtual address va.
+// Returns 0 on success, -1 on failure.
+int
+cowcopy(pagetable_t pagetable, uint64 va)
+{
+  if(va >= MAXVA)
+    return -1;
+  pte_t *pte = walk(pagetable, PGROUNDDOWN(va), 0);
+  if(pte == 0)
+    return -1;
+  if((*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
+    return -1;
+  if((*pte & PTE_COW) == 0)
+    return -1;
+  uint64 pa_old = PTE2PA(*pte);
+  char *mem = kalloc();
+  if(mem == 0)
+    return -1;
+  memmove(mem, (void*)pa_old, PGSIZE);
+  uint flags = PTE_FLAGS(*pte);
+  flags = (flags | PTE_W) & ~PTE_COW;
+  *pte = PA2PTE(mem) | flags; // install new writable mapping first
+  sfence_vma();
+  kfree((void*)pa_old); // decref old page after remap
+  sfence_vma();
+  return 0;
+}
+
 /*
  * the kernel's page table.
  */
@@ -192,7 +220,7 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
       panic("uvmunmap: not a leaf");
     if(do_free){
       uint64 pa = PTE2PA(*pte);
-      kfree((void*)pa);
+      kfree((void*)pa); // kfree handles refcount
     }
     *pte = 0;
   }
@@ -312,31 +340,30 @@ uvmfree(pagetable_t pagetable, uint64 sz)
 int
 uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 {
-  pte_t *pte;
-  uint64 pa, i;
-  uint flags;
-  char *mem;
-
-  for(i = 0; i < sz; i += PGSIZE){
-    if((pte = walk(old, i, 0)) == 0)
+  // Implement COW: share pages, mark read-only and COW.
+  for(uint64 i = 0; i < sz; i += PGSIZE){
+    pte_t *pte = walk(old, i, 0);
+    if(pte == 0)
       panic("uvmcopy: pte should exist");
     if((*pte & PTE_V) == 0)
       panic("uvmcopy: page not present");
-    pa = PTE2PA(*pte);
-    flags = PTE_FLAGS(*pte);
-    if((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char*)pa, PGSIZE);
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
-      kfree(mem);
-      goto err;
+    uint64 pa = PTE2PA(*pte);
+    uint flags = PTE_FLAGS(*pte);
+    if(flags & PTE_W){
+      // clear write, set COW in both parent and child
+      *pte = (*pte & ~PTE_W) | PTE_COW;
+      flags = (flags & ~PTE_W) | PTE_COW;
     }
+    // map into child with same physical page
+    if(mappages(new, i, PGSIZE, pa, flags) != 0){
+      // on failure, unmap already mapped shared pages (no freeing)
+      uvmunmap(new, 0, i/PGSIZE, 0);
+      return -1;
+    }
+    // increase refcount for shared page
+    incref(pa);
   }
   return 0;
-
- err:
-  uvmunmap(new, 0, i / PGSIZE, 1);
-  return -1;
 }
 
 // mark a PTE invalid for user access.
@@ -366,9 +393,25 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
     if(va0 >= MAXVA)
       return -1;
     pte = walk(pagetable, va0, 0);
-    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 ||
-       (*pte & PTE_W) == 0)
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
       return -1;
+    // Handle COW if necessary for write access
+    if((*pte & PTE_W) == 0){
+      if(*pte & PTE_COW){
+        char *mem = kalloc();
+        if(mem == 0)
+          return -1;
+        uint64 pa_old = PTE2PA(*pte);
+        memmove(mem, (void*)pa_old, PGSIZE);
+        uint flags = PTE_FLAGS(*pte);
+        flags = (flags | PTE_W) & ~PTE_COW;
+        *pte = PA2PTE(mem) | flags; // install new mapping
+        sfence_vma();
+        kfree((void*)pa_old); // drop old after swap
+      } else {
+        return -1; // genuine read-only
+      }
+    }
     pa0 = PTE2PA(*pte);
     n = PGSIZE - (dstva - va0);
     if(n > len)

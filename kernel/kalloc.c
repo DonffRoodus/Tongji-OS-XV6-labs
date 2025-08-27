@@ -21,7 +21,51 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
+  int refcnt[(PHYSTOP - KERNBASE) / PGSIZE]; // reference count per physical page
 } kmem;
+
+// translate physical address to refcnt index
+static inline int
+pa2idx(uint64 pa)
+{
+  return (pa - KERNBASE) / PGSIZE;
+}
+
+int
+get_refcnt(uint64 pa)
+{
+  int idx = pa2idx(pa);
+  if(idx < 0 || idx >= (int)NELEM(kmem.refcnt))
+    return 0;
+  return kmem.refcnt[idx];
+}
+
+void
+incref(uint64 pa)
+{
+  int idx = pa2idx(pa);
+  acquire(&kmem.lock);
+  if(idx >= 0 && idx < (int)NELEM(kmem.refcnt))
+    kmem.refcnt[idx]++;
+  release(&kmem.lock);
+}
+
+// decrement ref count; return new value
+int
+decref(uint64 pa)
+{
+  int idx = pa2idx(pa);
+  int v = 0;
+  acquire(&kmem.lock);
+  if(idx >= 0 && idx < (int)NELEM(kmem.refcnt)){
+    if(kmem.refcnt[idx] <= 0)
+      panic("decref");
+    kmem.refcnt[idx]--;
+    v = kmem.refcnt[idx];
+  }
+  release(&kmem.lock);
+  return v;
+}
 
 void
 kinit()
@@ -50,13 +94,24 @@ kfree(void *pa)
 
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
-
+  int idx = pa2idx((uint64)pa);
+  acquire(&kmem.lock);
+  if(idx < 0 || idx >= (int)NELEM(kmem.refcnt)){
+    release(&kmem.lock);
+    panic("kfree idx");
+  }
+  if(kmem.refcnt[idx] == 0){
+    // initialization path: page being added to freelist first time
+  } else if(kmem.refcnt[idx] > 1){
+    kmem.refcnt[idx]--;
+    release(&kmem.lock);
+    return; // still referenced elsewhere
+  } else if(kmem.refcnt[idx] == 1){
+    kmem.refcnt[idx] = 0; // will free now
+  }
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
-
   r = (struct run*)pa;
-
-  acquire(&kmem.lock);
   r->next = kmem.freelist;
   kmem.freelist = r;
   release(&kmem.lock);
@@ -78,5 +133,12 @@ kalloc(void)
 
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
+  if(r){
+    // initial reference count is 1
+    int idx = pa2idx((uint64)r);
+    acquire(&kmem.lock);
+    kmem.refcnt[idx] = 1;
+    release(&kmem.lock);
+  }
   return (void*)r;
 }
