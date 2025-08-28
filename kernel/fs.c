@@ -385,6 +385,7 @@ bmap(struct inode *ip, uint bn)
   uint addr, *a;
   struct buf *bp;
 
+  // Direct blocks
   if(bn < NDIRECT){
     if((addr = ip->addrs[bn]) == 0){
       addr = balloc(ip->dev);
@@ -396,8 +397,8 @@ bmap(struct inode *ip, uint bn)
   }
   bn -= NDIRECT;
 
+  // Single indirect
   if(bn < NINDIRECT){
-    // Load indirect block, allocating if necessary.
     if((addr = ip->addrs[NDIRECT]) == 0){
       addr = balloc(ip->dev);
       if(addr == 0)
@@ -416,6 +417,48 @@ bmap(struct inode *ip, uint bn)
     brelse(bp);
     return addr;
   }
+  bn -= NINDIRECT;
+
+  // Double indirect
+  if(bn < NINDIRECT * NINDIRECT){
+    // allocate double-indirect block if needed
+    if((addr = ip->addrs[NDIRECT+1]) == 0){
+      addr = balloc(ip->dev);
+      if(addr == 0)
+        return 0;
+      ip->addrs[NDIRECT+1] = addr;
+    }
+    // first-level (double) block
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data; // array of addresses of single-indirect blocks
+    uint idx1 = bn / NINDIRECT;       // which single-indirect block
+    uint idx2 = bn % NINDIRECT;       // which entry within that block
+    uint addr_ind1 = a[idx1];
+    if(addr_ind1 == 0){
+      addr_ind1 = balloc(ip->dev);
+      if(addr_ind1 == 0){
+        brelse(bp);
+        return 0;
+      }
+      a[idx1] = addr_ind1;
+      log_write(bp); // record update to double-indirect block
+    }
+    brelse(bp);
+
+    // now handle the single-indirect block pointed to by addr_ind1
+    bp = bread(ip->dev, addr_ind1);
+    a = (uint*)bp->data;
+    addr = a[idx2];
+    if(addr == 0){
+      addr = balloc(ip->dev);
+      if(addr){
+        a[idx2] = addr;
+        log_write(bp);
+      }
+    }
+    brelse(bp);
+    return addr;
+  }
 
   panic("bmap: out of range");
 }
@@ -425,7 +468,7 @@ bmap(struct inode *ip, uint bn)
 void
 itrunc(struct inode *ip)
 {
-  int i, j;
+  int i, j, k;
   struct buf *bp;
   uint *a;
 
@@ -436,6 +479,7 @@ itrunc(struct inode *ip)
     }
   }
 
+  // free single-indirect
   if(ip->addrs[NDIRECT]){
     bp = bread(ip->dev, ip->addrs[NDIRECT]);
     a = (uint*)bp->data;
@@ -446,6 +490,27 @@ itrunc(struct inode *ip)
     brelse(bp);
     bfree(ip->dev, ip->addrs[NDIRECT]);
     ip->addrs[NDIRECT] = 0;
+  }
+
+  // free double-indirect
+  if(ip->addrs[NDIRECT+1]){
+    bp = bread(ip->dev, ip->addrs[NDIRECT+1]);
+    a = (uint*)bp->data;
+    for(j = 0; j < NINDIRECT; j++){
+      if(a[j]){
+        struct buf *bp2 = bread(ip->dev, a[j]);
+        uint *a2 = (uint*)bp2->data;
+        for(k = 0; k < NINDIRECT; k++){
+          if(a2[k])
+            bfree(ip->dev, a2[k]);
+        }
+        brelse(bp2);
+        bfree(ip->dev, a[j]);
+      }
+    }
+    brelse(bp);
+    bfree(ip->dev, ip->addrs[NDIRECT+1]);
+    ip->addrs[NDIRECT+1] = 0;
   }
 
   ip->size = 0;

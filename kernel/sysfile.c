@@ -335,6 +335,38 @@ sys_open(void)
     }
   }
 
+  // Follow symbolic links (except when O_NOFOLLOW set) up to a depth limit.
+  if(!(omode & O_NOFOLLOW)){
+    int depth = 0;
+    while(ip->type == T_SYMLINK && depth < 10){
+      char target[MAXPATH];
+      int len = readi(ip, 0, (uint64)target, 0, sizeof(target)-1);
+      if(len < 0){
+        iunlockput(ip);
+        end_op();
+        return -1;
+      }
+      target[len] = '\0';
+      iunlockput(ip); // release current symlink inode
+      if((ip = namei(target)) == 0){
+        end_op();
+        return -1;
+      }
+      ilock(ip);
+      depth++;
+    }
+    if(depth >= 10){
+      iunlockput(ip);
+      end_op();
+      return -1; // cycle or too deep
+    }
+    if(ip->type == T_DIR && omode != O_RDONLY){
+      iunlockput(ip);
+      end_op();
+      return -1;
+    }
+  }
+
   if(ip->type == T_DEVICE && (ip->major < 0 || ip->major >= NDEV)){
     iunlockput(ip);
     end_op();
@@ -368,6 +400,35 @@ sys_open(void)
   end_op();
 
   return fd;
+}
+
+uint64
+sys_symlink(void)
+{
+  char target[MAXPATH];
+  char path[MAXPATH];
+  struct inode *ip;
+  int n1, n2;
+
+  if((n1 = argstr(0, target, MAXPATH)) < 0 || (n2 = argstr(1, path, MAXPATH)) < 0)
+    return -1;
+
+  begin_op();
+  if((ip = create(path, T_SYMLINK, 0, 0)) == 0){
+    end_op();
+    return -1;
+  }
+  // ip is locked
+  int len = n1 + 1; // include terminating NUL written by argstr (returns length without NUL)
+  if(writei(ip, 0, (uint64)target, 0, len) != len){
+    // fail
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+  iunlockput(ip);
+  end_op();
+  return 0;
 }
 
 uint64
