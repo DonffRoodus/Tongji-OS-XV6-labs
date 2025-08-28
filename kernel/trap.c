@@ -5,6 +5,10 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "sleeplock.h"
+#include "fs.h"
+#include "file.h"
+#include "fcntl.h"
 
 struct spinlock tickslock;
 uint ticks;
@@ -68,9 +72,59 @@ usertrap(void)
   } else if((which_dev = devintr()) != 0){
     // ok
   } else {
-    printf("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
-    printf("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
-    setkilled(p);
+    // handle page fault (scause 13 load, 15 store)
+    uint64 scause = r_scause();
+    if(scause == 13 || scause == 15){
+      uint64 va = r_stval();
+      // check if va is within any mmap VMA
+      int handled = 0;
+      for(int i=0;i<NVMA;i++){
+        struct vma *v=&p->vmas[i];
+        if(!v->valid) continue;
+        if(va >= v->addr && va < v->addr + v->length){
+          // write fault on read-only mapping -> kill
+          if(scause == 15 && (v->prot & PROT_WRITE) == 0){
+            handled = 0;
+            break;
+          }
+          uint64 pageva = PGROUNDDOWN(va);
+          // if already mapped, just allow (should not fault then)
+          pte_t *pte = walk(p->pagetable, pageva, 0);
+          if(pte && (*pte & PTE_V)) { handled = 1; break; }
+          char *mem = kalloc();
+          if(mem==0){ setkilled(p); break; }
+          memset(mem,0,PGSIZE);
+          // read file data for this page (if within file size)
+            uint off = (pageva - v->addr) + v->fileoff;
+            if(off < v->filesz){
+              begin_op();
+              ilock(v->f->ip);
+              int toread = PGSIZE;
+              if(off + toread > v->filesz) toread = v->filesz - off;
+              readi(v->f->ip, 0, (uint64)mem, off, toread);
+              iunlock(v->f->ip);
+              end_op();
+            }
+          int perm = PTE_U | PTE_R;
+          if(v->prot & PROT_WRITE) perm |= PTE_W;
+          if(mappages(p->pagetable, pageva, PGSIZE, (uint64)mem, perm) < 0){
+            kfree(mem);
+            setkilled(p);
+          }
+          handled = 1;
+          break;
+        }
+      }
+      if(!handled){
+        printf("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
+        printf("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
+        setkilled(p);
+      }
+    } else {
+      printf("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
+      printf("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
+      setkilled(p);
+    }
   }
 
   if(killed(p))

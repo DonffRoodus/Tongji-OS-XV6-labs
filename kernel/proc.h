@@ -104,4 +104,16 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  // mmap regions
+  #define NVMA 16
+  struct vma {
+    uint64 addr;      // start virtual address
+    uint64 length;    // length in bytes (original mmap len)
+    uint64 filesz;    // file size at time of mapping (for write-back limit)
+  uint64 fileoff;   // file offset corresponding to addr
+    int prot;         // PROT_READ/WRITE bits
+    int flags;        // MAP_SHARED / MAP_PRIVATE
+    struct file *f;   // file being mapped (ref held)
+    int valid;        // entry in use
+  } vmas[NVMA];
 };

@@ -5,6 +5,10 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "fs.h"
+#include "sleeplock.h"
+#include "file.h"
+#include "fcntl.h"
 
 struct cpu cpus[NCPU];
 
@@ -55,6 +59,7 @@ procinit(void)
       initlock(&p->lock, "proc");
       p->state = UNUSED;
       p->kstack = KSTACK((int) (p - proc));
+  for(int i=0;i<NVMA;i++) p->vmas[i].valid=0;
   }
 }
 
@@ -169,6 +174,13 @@ freeproc(struct proc *p)
   p->killed = 0;
   p->xstate = 0;
   p->state = UNUSED;
+  // drop file refs for VMAs
+  for(int i=0;i<NVMA;i++){
+    if(p->vmas[i].valid){
+      if(p->vmas[i].f) fileclose(p->vmas[i].f);
+      p->vmas[i].valid=0;
+    }
+  }
 }
 
 // Create a user page table for a given process, with no user memory,
@@ -308,6 +320,17 @@ fork(void)
       np->ofile[i] = filedup(p->ofile[i]);
   np->cwd = idup(p->cwd);
 
+  // copy VMAs (lazy pages will fault separately)
+  for(i=0;i<NVMA;i++){
+    if(p->vmas[i].valid){
+      np->vmas[i] = p->vmas[i];
+      if(p->vmas[i].f)
+        np->vmas[i].f = filedup(p->vmas[i].f);
+    } else {
+      np->vmas[i].valid = 0;
+    }
+  }
+
   safestrcpy(np->name, p->name, sizeof(p->name));
 
   pid = np->pid;
@@ -357,6 +380,38 @@ exit(int status)
       struct file *f = p->ofile[fd];
       fileclose(f);
       p->ofile[fd] = 0;
+    }
+  }
+
+  // Unmap VMAs, write back if needed
+  for(int i=0;i<NVMA;i++){
+    if(p->vmas[i].valid){
+      struct vma *v=&p->vmas[i];
+      uint64 a0 = PGROUNDDOWN(v->addr);
+      uint64 aend = PGROUNDUP(v->addr + v->length);
+      for(uint64 a=a0; a<aend; a+=PGSIZE){
+        pte_t *pte = walk(p->pagetable, a, 0);
+        if(pte && (*pte & PTE_V)){
+          uint64 pa = PTE2PA(*pte);
+          if((v->flags & MAP_SHARED) && (v->prot & PROT_WRITE)){
+            begin_op();
+            ilock(v->f->ip);
+            uint off = (a - v->addr) + v->fileoff;
+            uint n = PGSIZE;
+            if(off + n > v->filesz){
+              if(off >= v->filesz) n = 0; else n = v->filesz - off;
+            }
+            if(n>0)
+              writei(v->f->ip, 0, pa, off, n);
+            iunlock(v->f->ip);
+            end_op();
+          }
+          kfree((void*)pa);
+          *pte = 0;
+        }
+      }
+      if(v->f) fileclose(v->f);
+      v->valid=0;
     }
   }
 
