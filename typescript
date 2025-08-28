@@ -1,0 +1,138 @@
+Script started on 2025-08-28 03:06:27+08:00 [COMMAND="qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0" <not executed on terminal>]
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ kalloctest
+start test1
+test1 results:
+--- lock kmem/bcache stats
+lock: kmem0: #test-and-set 0 #acquire() 211
+lock: kmem1: #test-and-set 0 #acquire() 197521
+lock: kmem2: #test-and-set 0 #acquire() 202606
+lock: bcache.bucket: #test-and-set 0 #acquire() 318
+lock: bcache.bucket: #test-and-set 0 #acquire() 29
+lock: bcache.bucket: #test-and-set 0 #acquire() 27
+lock: bcache.bucket: #test-and-set 0 #acquire() 30
+lock: bcache.bucket: #test-and-set 0 #acquire() 19
+lock: bcache.bucket: #test-and-set 0 #acquire() 21
+lock: bcache.bucket: #test-and-set 0 #acquire() 16
+lock: bcache.bucket: #test-and-set 0 #acquire() 15
+lock: bcache.bucket: #test-and-set 0 #acquire() 14
+lock: bcache.bucket: #test-and-set 0 #acquire() 13
+lock: bcache.bucket: #test-and-set 0 #acquire() 12
+lock: bcache.bucket: #test-and-set 0 #acquire() 11
+lock: bcache.bucket: #test-and-set 0 #acquire() 10
+lock: bcache.bucket: #test-and-set 0 #acquire() 9
+lock: bcache.bucket: #test-and-set 0 #acquire() 8
+lock: bcache.bucket: #test-and-set 0 #acquire() 7
+lock: bcache.bucket: #test-and-set 0 #acquire() 6
+lock: bcache.bucket: #test-and-set 0 #acquire() 5
+lock: bcache.bucket: #test-and-set 0 #acquire() 4
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 2
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 12
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 12
+lock: bcache.bucket: #test-and-set 0 #acquire() 7
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 14
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 6
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 6
+lock: bcache.bucket: #test-and-set 0 #acquire() 14
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+--- top 5 contended locks:
+lock: uart: #test-and-set 419224 #acquire() 53
+lock: virtio_disk: #test-and-set 315309 #acquire() 99
+lock: proc: #test-and-set 162555 #acquire() 748
+lock: proc: #test-and-set 78146 #acquire() 748
+lock: proc: #test-and-set 28 #acquire() 400833
+tot= 0
+test1 OK
+start test2
+total free number of pages: 32463 (out of 32768)
+....q
+.
+test2 OK
+start test3
+..........child done 100000
+--- lock kmem/bcache stats
+lock: kmem0: #test-and-set 34527 #acquire() 404118
+lock: kmem1: #test-and-set 103838 #acquire() 932266
+lock: kmem2: #test-and-set 430829 #acquire() 3199387
+lock: kmem3: #test-and-set 0 #acquire() 31809
+lock: kmem4: #test-and-set 0 #acquire() 59327
+lock: kmem5: #test-and-set 156906 #acquire() 86842
+lock: kmem6: #test-and-set 3 #acquire() 114360
+lock: kmem7: #test-and-set 0 #acquire() 141875
+lock: bcache.bucket: #test-and-set 0 #acquire() 414
+lock: bcache.bucket: #test-and-set 0 #acquire() 29
+lock: bcache.bucket: #test-and-set 0 #acquire() 27
+lock: bcache.bucket: #test-and-set 0 #acquire() 30
+lock: bcache.bucket: #test-and-set 0 #acquire() 19
+lock: bcache.bucket: #test-and-set 0 #acquire() 21
+lock: bcache.bucket: #test-and-set 0 #acquire() 16
+lock: bcache.bucket: #test-and-set 0 #acquire() 15
+lock: bcache.bucket: #test-and-set 0 #acquire() 14
+lock: bcache.bucket: #test-and-set 0 #acquire() 13
+lock: bcache.bucket: #test-and-set 0 #acquire() 12
+lock: bcache.bucket: #test-and-set 0 #acquire() 11
+lock: bcache.bucket: #test-and-set 0 #acquire() 10
+lock: bcache.bucket: #test-and-set 0 #acquire() 9
+lock: bcache.bucket: #test-and-set 0 #acquire() 8
+lock: bcache.bucket: #test-and-set 0 #acquire() 7
+lock: bcache.bucket: #test-and-set 0 #acquire() 6
+lock: bcache.bucket: #test-and-set 0 #acquire() 5
+lock: bcache.bucket: #test-and-set 0 #acquire() 4
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 2
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 12
+lock: bcache.bucket: #test-and-set 0 #acquire() 1
+lock: bcache.bucket: #test-and-set 0 #acquire() 16
+lock: bcache.bucket: #test-and-set 0 #acquire() 7
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 14
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 6
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+lock: bcache.bucket: #test-and-set 0 #acquire() 6
+lock: bcache.bucket: #test-and-set 0 #acquire() 14
+lock: bcache.bucket: #test-and-set 0 #acquire() 3
+--- top 5 contended locks:
+lock: uart: #test-and-set 10622092 #acquire() 2907
+lock: kmem2: #test-and-set 430829 #acquire() 3199387
+lock: virtio_disk: #test-and-set 315309 #acquire() 99
+lock: proc: #test-and-set 186517 #acquire() 806627
+lock: proc: #test-and-set 162555 #acquire() 6445
+tot= 726103
+test3 FAIL m 0 n 726103
+$ exec q failed
+$ init: starting sh
+$ 
+Script done on 2025-08-28 03:08:37+08:00 [COMMAND_EXIT_CODE="0"]

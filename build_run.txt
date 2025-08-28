@@ -1,0 +1,8 @@
+mv: cannot stat 'fs.img': No such file or directory
+riscv64-linux-gnu-ld: warning: user/initcode.out has a LOAD segment with RWX permissions
+riscv64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+riscv64-linux-gnu-ld: warning: user/_forktest has a LOAD segment with RWX permissions
+nmeta 46 (boot, super, log blocks 30 inode blocks 13, bitmap blocks 1) blocks 1954 total 2000
+balloc: first 937 blocks have been allocated
+balloc: write bitmap block at sector 45
+make: *** [Makefile:320: qemu] Hangup

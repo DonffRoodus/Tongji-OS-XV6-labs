@@ -1,0 +1,5 @@
+make clean
+riscv64-linux-gnu-ld: warning: user/initcode.out has a LOAD segment with RWX permissions
+riscv64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+== Test running kalloctest == 
+$ make qemu-gdb
